@@ -1,6 +1,6 @@
 # Megatron Send
 
-Phone apps for [Megatron](https://github.com/Megatro-nn/megatron-tizen-tv), the media player for Samsung Tizen TVs. Share a stream link from your phone and play it on the TV with one button.
+Phone apps for [Megatron](https://github.com/Megatro-nn/megatron-tizen-tv) ([website](https://megatro-nn.github.io/megatron-tizen-tv/)), the media player for Samsung Tizen TVs. Share a stream link from your phone and play it on the TV with one button.
 
 - **Android** app (APK) in `android/`
 - **iOS** app (IPA for sideloading) in `ios/`
@@ -16,9 +16,9 @@ Features: share-sheet entry, QR pairing, recently sent list, a queue (the TV pic
 
 ## Install
 
-**Android:** download the APK from Releases and open it. Allow "install unknown apps" when asked. Needs Android 7 or newer.
+**Android:** download [megatron-send.apk](https://github.com/Megatro-nn/megatrontizentv-send-to/releases/latest/download/megatron-send.apk) and open it. Allow "install unknown apps" when asked. Needs Android 7 or newer.
 
-**iOS (iOS 14 and newer):** the IPA is unsigned. Install it with a sideloading tool such as TrollStore, AltStore or Sideloadly. Apple does not allow normal installs outside the App Store without signing. Get the IPA from the **Actions** tab: open the latest "Build iOS app" run and download the artifact `MegatronSend-ipa`.
+**iOS (iOS 14 and newer):** the IPA is unsigned. Install it with a sideloading tool such as TrollStore, AltStore or Sideloadly. Apple does not allow normal installs outside the App Store without signing. Download [megatron-send.ipa](https://github.com/Megatro-nn/megatrontizentv-send-to/releases/latest/download/megatron-send.ipa). You can also build it yourself with the workflow in the **Actions** tab.
 
 ## Building
 
