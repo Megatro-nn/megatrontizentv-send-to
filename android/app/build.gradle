@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'app.megatron.send'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'app.megatron.send'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+    signingConfigs {
+        release {
+            def ks = System.getenv('MEGATRON_KEYSTORE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('MEGATRON_KS_PASS')
+                keyAlias 'megatron'
+                keyPassword System.getenv('MEGATRON_KS_PASS')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('MEGATRON_KEYSTORE')) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+}
+
+dependencies {
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+}

@@ -1,0 +1,10 @@
+*.jks
+*.keystore
+local.properties
+.gradle/
+build/
+android/app/build/
+ios/build/
+ios/MegatronSend.xcodeproj/
+ios/Payload/
+*.ipa
