@@ -11,6 +11,7 @@ struct ContentView: View {
     @State private var statusIsError = false
     @State private var sending = false
     @State private var scanning = false
+    @State private var sharingLog = false
     @State private var queue = Store.list("queue")
     @State private var recent = Store.list("recent")
 
@@ -31,6 +32,7 @@ struct ContentView: View {
                     sendCard
                     if !queue.isEmpty { queueCard }
                     if !recent.isEmpty { recentCard }
+                    logCard
                     Text("Keep your pairing code private. Anyone who has it can send links to your TV. Do not post it or share screenshots of it. You can make a new code in the TV app's Settings.")
                         .font(.footnote).foregroundColor(mute)
                     Text("Megatron Send is part of Megatron, a fork of Tessel by Patrick (MIT). No account. Links go through the free ntfy.sh service.")
@@ -43,15 +45,19 @@ struct ContentView: View {
             ZStack(alignment: .bottom) {
                 QRScanner { text in
                     scanning = false
-                    if let c = Parse.code(text) { setCode(c) }
-                    else { setStatus("That QR code is not a Megatron pairing code.", true) }
+                    if let c = Parse.code(text) { AppLog.add("pair: ok"); setCode(c) }
+                    else { AppLog.add("pair: QR was not a pairing code"); setStatus("That QR code is not a Megatron pairing code.", true) }
                 }.ignoresSafeArea()
-                Text("Scan the QR code in the TV: Settings, Cast from another device")
-                    .font(.footnote).foregroundColor(.white).padding(10)
-                    .background(Color.black.opacity(0.6)).cornerRadius(10).padding(.bottom, 30)
+                VStack {
+                    Text("Scan the QR code in the TV: Settings, Cast from another device. Pinch or use the slider to zoom.")
+                        .font(.footnote).foregroundColor(.white).padding(10)
+                        .background(Color.black.opacity(0.6)).cornerRadius(10).padding(.top, 30)
+                    Spacer()
+                }
             }
         }
-        .onAppear { reload() }
+        .sheet(isPresented: $sharingLog) { ShareSheet(text: AppLog.text()) }
+        .onAppear { reload(); AppLog.add("app opened") }
     }
 
     // MARK: pieces
@@ -61,12 +67,12 @@ struct ContentView: View {
             if !code.isEmpty {
                 let shown = code.count > 4 ? String(code.prefix(2)) + String(repeating: "\u{2022}", count: code.count - 4) + String(code.suffix(2)) : code
                 Text(shown).font(.system(.title3, design: .monospaced))
-                pill("Scan a new QR code", filled: false) { scanning = true }
+                pill("Scan a new QR code", filled: false) { AppLog.add("scan: opened"); scanning = true }
                 pill("Forget this TV", filled: false) { Store.code = ""; code = ""; status = "" }
             } else {
                 Text("On the TV open Settings, then Cast from another device, and scan the QR code. Or type the code shown there.")
                     .font(.footnote).foregroundColor(mute)
-                pill("Scan the QR code", filled: true) { scanning = true }
+                pill("Scan the QR code", filled: true) { AppLog.add("scan: opened"); scanning = true }
                 TextField("or type the code", text: $codeDraft)
                     .autocapitalization(.none).disableAutocorrection(true)
                     .padding(10).background(bg).cornerRadius(10)
@@ -90,6 +96,16 @@ struct ContentView: View {
                 Text(status).font(.footnote).foregroundColor(statusIsError ? .red : mute)
             }
             Text("After sending, press Get URL from device on the TV to play it.").font(.caption).foregroundColor(mute)
+        }.cardStyle(card)
+    }
+
+    private var logCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("SUPPORT LOG").font(.caption).foregroundColor(mute)
+            Text("If something does not work, send the log to the developer. It has no pairing code and no links.")
+                .font(.footnote).foregroundColor(mute)
+            pill("Share log", filled: false) { sharingLog = true }
+            pill("Copy log", filled: false) { UIPasteboard.general.string = AppLog.text(); setStatus("Log copied.", false) }
         }.cardStyle(card)
     }
 
@@ -146,7 +162,8 @@ struct ContentView: View {
         sending = true; setStatus("Sending...", false)
         Sender.send(u) { err in
             sending = false
-            if let err = err { setStatus(err, true); return }
+            if let err = err { AppLog.add("send: failed"); setStatus(err, true); return }
+            AppLog.add("send: ok")
             setStatus("Sent. Press Get URL from device on the TV.", false)
             if let i = queueIndex { removeQueue(i) } else { draft = "" }
             recent = Store.list("recent")

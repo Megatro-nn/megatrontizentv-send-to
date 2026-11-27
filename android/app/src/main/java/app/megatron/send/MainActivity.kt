@@ -17,7 +17,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import com.google.zxing.integration.android.IntentIntegrator
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
@@ -58,6 +57,7 @@ class MainActivity : Activity() {
         if (!dark && android.os.Build.VERSION.SDK_INT >= 23) {
             window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         }
+        AppLog.add(this, "app opened")
         handleIntent(intent)
         render()
     }
@@ -132,9 +132,11 @@ class MainActivity : Activity() {
                 conn.outputStream.use { it.write(u.toByteArray(Charsets.UTF_8)) }
                 val rc = conn.responseCode
                 if (rc !in 200..299) err = "HTTP $rc"
+                AppLog.add(this@MainActivity, "send: HTTP $rc")
                 conn.disconnect()
             } catch (e: Exception) {
                 err = e.message ?: "network error"
+                AppLog.add(this@MainActivity, "send: failed " + (e.javaClass.simpleName))
             }
             runOnUiThread {
                 sending = false
@@ -173,24 +175,20 @@ class MainActivity : Activity() {
     }
 
     private fun scan() {
-        IntentIntegrator(this)
-            .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
-            .setPrompt("Scan the QR code in the TV: Settings, Cast from another device")
-            .setBeepEnabled(false)
-            .setOrientationLocked(false)
-            .initiateScan()
+        AppLog.add(this, "scan: opened")
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(this, ScanActivity::class.java), 4711)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        val r = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
-        if (r != null) {
-            val text = r.contents
+        if (requestCode == 4711) {
+            val text = if (resultCode == RESULT_OK) data?.getStringExtra(ScanActivity.EXTRA_TEXT) else null
             if (text != null) {
                 val c = parseCode(text)
-                if (c != null) { code = c; setStatus("Paired with your TV.", false) }
-                else setStatus("That QR code is not a Megatron pairing code.", true)
-            }
+                if (c != null) { code = c; AppLog.add(this, "pair: ok"); setStatus("Paired with your TV.", false) }
+                else { AppLog.add(this, "pair: QR was not a pairing code"); setStatus("That QR code is not a Megatron pairing code.", true) }
+            } else AppLog.add(this, "scan: closed without a code")
             return
         }
         @Suppress("DEPRECATION")
@@ -396,6 +394,26 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(14) }
         })
+
+        // Support log
+        root.addView(cardView {
+            addView(label("Support log"))
+            addView(spacer(6))
+            addView(text("If something does not work, send the log to the developer. It has no pairing code and no links.", 13f, mute))
+            addView(spacer(10))
+            addView(pill("Share log", false) {
+                val i = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, "Megatron Send log")
+                    .putExtra(Intent.EXTRA_TEXT, AppLog.text(this@MainActivity))
+                startActivity(Intent.createChooser(i, "Share log"))
+            })
+            addView(spacer(8))
+            addView(pill("Copy log", false) {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Megatron Send log", AppLog.text(this@MainActivity)))
+                android.widget.Toast.makeText(this@MainActivity, "Log copied", android.widget.Toast.LENGTH_SHORT).show()
+            })
+        }.also { (it.layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(14) })
 
         root.addView(text("Megatron Send is part of Megatron, a fork of Tessel by Patrick (MIT). No account. " +
             "Links go through the free ntfy.sh service.", 12f, mute).apply {
