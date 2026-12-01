@@ -6,6 +6,14 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var code = Store.code
     @State private var codeDraft = ""
+    @State private var kdlDraft = ""
+    @State private var ksrcDraft = ""
+    @State private var keysStatus = ""
+    @State private var keysStatusIsError = false
+    @State private var pairStatus = ""
+    @State private var pairStatusIsError = false
+    @State private var subdlSaved = Store.subdl
+    @State private var subsourceSaved = Store.subsource
     @State private var draft = ""
     @State private var status = ""
     @State private var statusIsError = false
@@ -30,6 +38,7 @@ struct ContentView: View {
                     }
                     pairingCard
                     sendCard
+                    keysCard
                     if !queue.isEmpty { queueCard }
                     if !recent.isEmpty { recentCard }
                     logCard
@@ -46,7 +55,7 @@ struct ContentView: View {
                 QRScanner { text in
                     scanning = false
                     if let c = Parse.code(text) { AppLog.add("pair: ok"); setCode(c) }
-                    else { AppLog.add("pair: QR was not a pairing code"); setStatus("That QR code is not a Megatron pairing code.", true) }
+                    else { AppLog.add("pair: QR was not a pairing code"); setPairStatus(Parse.scanAdvice(text), true) }
                 }.ignoresSafeArea()
                 VStack {
                     Text("Scan the QR code in the TV: Settings, Cast from another device. Pinch or use the slider to zoom.")
@@ -68,7 +77,7 @@ struct ContentView: View {
                 let shown = code.count > 4 ? String(code.prefix(2)) + String(repeating: "\u{2022}", count: code.count - 4) + String(code.suffix(2)) : code
                 Text(shown).font(.system(.title3, design: .monospaced))
                 pill("Scan a new QR code", filled: false) { AppLog.add("scan: opened"); scanning = true }
-                pill("Forget this TV", filled: false) { Store.code = ""; code = ""; status = "" }
+                pill("Forget this TV", filled: false) { Store.code = ""; code = ""; status = ""; pairStatus = "" }
             } else {
                 Text("On the TV open Settings, then Cast from another device, and scan the QR code. Or type the code shown there.")
                     .font(.footnote).foregroundColor(mute)
@@ -78,8 +87,11 @@ struct ContentView: View {
                     .padding(10).background(bg).cornerRadius(10)
                 pill("Save code", filled: false) {
                     if let c = Parse.code(codeDraft) { setCode(c); codeDraft = "" }
-                    else { setStatus("That does not look like a pairing code.", true) }
+                    else { setPairStatus("That does not look like a pairing code.", true) }
                 }
+            }
+            if !pairStatus.isEmpty {
+                Text(pairStatus).font(.footnote).foregroundColor(pairStatusIsError ? .red : mute)
             }
         }.cardStyle(card)
     }
@@ -97,6 +109,35 @@ struct ContentView: View {
             }
             Text("After sending, press Get URL from device on the TV to play it.").font(.caption).foregroundColor(mute)
         }.cardStyle(card)
+    }
+
+    private var keysCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("SUBTITLE KEYS").font(.caption).foregroundColor(mute)
+            Text("Type a key once here instead of with the TV remote. On the TV: Settings, Subtitle downloads, Get keys from your phone.")
+                .font(.footnote).foregroundColor(mute)
+            SecureField("SubDL key", text: $kdlDraft)
+                .autocapitalization(.none).disableAutocorrection(true)
+                .padding(10).background(bg).cornerRadius(10)
+            SecureField("SubSource key", text: $ksrcDraft)
+                .autocapitalization(.none).disableAutocorrection(true)
+                .padding(10).background(bg).cornerRadius(10)
+            pill("Send keys to TV", filled: false) { sendKeys() }
+            if !savedKeysLine.isEmpty {
+                Text(savedKeysLine).font(.footnote).foregroundColor(mute)
+            }
+            if !keysStatus.isEmpty {
+                Text(keysStatus).font(.footnote).foregroundColor(keysStatusIsError ? .red : mute)
+            }
+        }.cardStyle(card)
+    }
+
+    /// First and last characters only, so a saved key can be recognised but not read.
+    private var savedKeysLine: String {
+        var parts: [String] = []
+        if !subdlSaved.isEmpty { parts.append("SubDL " + Parse.maskKey(subdlSaved)) }
+        if !subsourceSaved.isEmpty { parts.append("SubSource " + Parse.maskKey(subsourceSaved)) }
+        return parts.isEmpty ? "" : "Saved on this phone: " + parts.joined(separator: "  \u{00b7}  ")
     }
 
     private var logCard: some View {
@@ -152,8 +193,24 @@ struct ContentView: View {
     }
 
     // MARK: logic
-    private func reload() { code = Store.code; queue = Store.list("queue"); recent = Store.list("recent") }
+    private func reload() {
+        code = Store.code; queue = Store.list("queue"); recent = Store.list("recent")
+        subdlSaved = Store.subdl; subsourceSaved = Store.subsource
+    }
     private func setStatus(_ s: String, _ err: Bool) { status = s; statusIsError = err }
+    private func setPairStatus(_ s: String, _ err: Bool) { pairStatus = s; pairStatusIsError = err }
+    private func sendKeys() {
+        if keysStatus == "Sending keys..." { return }
+        keysStatus = "Sending keys..."; keysStatusIsError = false
+        Sender.sendKeys(subdl: kdlDraft, subsource: ksrcDraft) { err in
+            if let err = err { keysStatus = err; keysStatusIsError = true; return }
+            kdlDraft = ""; ksrcDraft = ""
+            subdlSaved = Store.subdl; subsourceSaved = Store.subsource
+            keysStatus = "Keys sent. On the TV: Settings, Subtitle downloads, Get keys from your phone."
+            keysStatusIsError = false
+        }
+    }
+
     private func setCode(_ c: String) { Store.code = c; code = c; setStatus("Paired with your TV.", false) }
 
     private func send(_ text: String, queueIndex: Int? = nil) {

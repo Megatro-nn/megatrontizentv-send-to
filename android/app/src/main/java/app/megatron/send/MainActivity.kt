@@ -33,6 +33,12 @@ class MainActivity : Activity() {
     private var statusBad = false
     private var sending = false
     private var codeDraft = ""
+    private var kdlDraft = ""
+    private var ksrcDraft = ""
+    private var keysStatus = ""
+    private var keysStatusBad = false
+    private var pairStatus = ""
+    private var pairStatusBad = false
 
     private val dark get() =
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -158,6 +164,99 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    /** The two subtitle keys, sent to the same mailbox the links use, as
+     *  "megatron-keys {json}". The TV reads them from Settings, Subtitle
+     *  downloads, Get keys from your phone. */
+    private fun sendKeys() {
+        if (code.isEmpty()) { setPairStatus("Pair with your TV first.", true); return }
+        val a = kdlDraft.trim()
+        val b = ksrcDraft.trim()
+        if (a.isEmpty() && b.isEmpty()) { setPairStatus("Type at least one key first.", true); return }
+        keysStatus = "Sending keys..."
+        keysStatusBad = false
+        render()
+        val c = code
+        Thread {
+            var err: String? = null
+            try {
+                val conn = URL("https://ntfy.sh/" + java.net.URLEncoder.encode("megatron-$c", "UTF-8"))
+                    .openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.connectTimeout = 10000
+                conn.readTimeout = 10000
+                conn.setRequestProperty("Title", "Megatron keys")
+                val body = org.json.JSONObject().put("subdl", a).put("subsource", b).toString()
+                conn.outputStream.use { it.write(("megatron-keys " + body).toByteArray(Charsets.UTF_8)) }
+                val rc = conn.responseCode
+                if (rc !in 200..299) err = "HTTP $rc"
+                AppLog.add(this@MainActivity, "keys: HTTP $rc")
+                conn.disconnect()
+            } catch (e: Exception) {
+                err = e.message ?: "network error"
+                AppLog.add(this@MainActivity, "keys: failed " + (e.javaClass.simpleName))
+            }
+            runOnUiThread {
+                if (err == null) {
+                    val ed = prefs.edit()
+                    if (a.isNotEmpty()) ed.putString("subdl", a)
+                    if (b.isNotEmpty()) ed.putString("subsource", b)
+                    ed.apply()
+                    kdlDraft = ""
+                    ksrcDraft = ""
+                    keysStatus = "Keys sent. On the TV: Settings, Subtitle downloads, Get keys from your phone."
+                    keysStatusBad = false
+                } else {
+                    keysStatus = "Could not send the keys ($err)."
+                    keysStatusBad = true
+                }
+                render()
+            }
+        }.start()
+    }
+
+    /** First and last characters only, so a saved key can be recognised but not read. */
+    private fun maskKey(k: String): String {
+        val s = k.trim()
+        return if (s.length > 4) s.take(2) + "\u2022".repeat(s.length - 4) + s.takeLast(2) else s
+    }
+
+    private fun savedKeysLine(): String {
+        val a = prefs.getString("subdl", "") ?: ""
+        val b = prefs.getString("subsource", "") ?: ""
+        val parts = mutableListOf<String>()
+        if (a.isNotEmpty()) parts.add("SubDL " + maskKey(a))
+        if (b.isNotEmpty()) parts.add("SubSource " + maskKey(b))
+        return if (parts.isEmpty()) "" else "Saved on this phone: " + parts.joinToString("  \u00b7  ")
+    }
+
+    /** What to say when the scanned code was not a pairing code. A key-page or
+     *  project QR is a web address: it belongs in a browser, and the pairing he
+     *  already has must not change. */
+    private fun scanAdvice(raw: String): String {
+        val s = raw.trim()
+        val isLink = Regex("^(https?|rtsp|rtmp)://", RegexOption.IGNORE_CASE).containsMatchIn(s)
+        if (!isLink) return "That QR code is not a Megatron pairing code. Your TV pairing has not changed."
+        val host = try { java.net.URI(s).host?.lowercase() ?: "" } catch (e: Exception) { "" }
+        val page = when {
+            host.endsWith("subdl.com") -> "the SubDL key page"
+            host.endsWith("subsource.net") -> "the SubSource key page"
+            host.endsWith("ko-fi.com") -> "the Megatron Ko-fi page"
+            host.endsWith("github.com") -> "the Megatron project page"
+            else -> ""
+        }
+        return if (page.isNotEmpty())
+            "That is $page, a web page, not a TV pairing code. Open it in your phone's browser. Your TV pairing has not changed."
+        else
+            "That QR code opens a web page, not a TV pairing code. Open it in your phone's browser. Your TV pairing has not changed."
+    }
+
+    private fun setPairStatus(text: String, isBad: Boolean) {
+        pairStatus = text
+        pairStatusBad = isBad
+        render()
+    }
+
     private fun setStatus(text: String, isBad: Boolean) {
         status = text
         statusBad = isBad
@@ -186,8 +285,8 @@ class MainActivity : Activity() {
             val text = if (resultCode == RESULT_OK) data?.getStringExtra(ScanActivity.EXTRA_TEXT) else null
             if (text != null) {
                 val c = parseCode(text)
-                if (c != null) { code = c; AppLog.add(this, "pair: ok"); setStatus("Paired with your TV.", false) }
-                else { AppLog.add(this, "pair: QR was not a pairing code"); setStatus("That QR code is not a Megatron pairing code.", true) }
+                if (c != null) { code = c; AppLog.add(this, "pair: ok"); setPairStatus("Paired with your TV.", false) }
+                else { AppLog.add(this, "pair: QR was not a pairing code"); setPairStatus(scanAdvice(text), true) }
             } else AppLog.add(this, "scan: closed without a code")
             return
         }
@@ -304,6 +403,23 @@ class MainActivity : Activity() {
             }
         })
 
+        // Subtitle keys: typed once here, taken by the TV from the same mailbox.
+        root.addView(cardView {
+            addView(label("Subtitle keys"))
+            addView(text("Type a key once here instead of with the TV remote. On the TV: Settings, Subtitle downloads, " +
+                "Get keys from your phone.", 12f, mute).apply { setPadding(0, dp(4), 0, dp(6)) })
+            addView(editor("SubDL key", kdlDraft, true) { kdlDraft = it })
+            addView(spacer(8))
+            addView(editor("SubSource key", ksrcDraft, true) { ksrcDraft = it })
+            addView(spacer(12))
+            addView(pill("Send keys to TV", false) { sendKeys() })
+            val saved = savedKeysLine()
+            if (saved.isNotEmpty()) addView(text(saved, 13f, mute).apply { setPadding(0, dp(10), 0, 0) })
+            if (keysStatus.isNotEmpty()) {
+                addView(text(keysStatus, 14f, if (keysStatusBad) bad else accent).apply { setPadding(0, dp(8), 0, 0) })
+            }
+        })
+
         // Queue
         val queue = list("queue")
         if (queue.isNotEmpty()) {
@@ -369,7 +485,7 @@ class MainActivity : Activity() {
                 addView(spacer(10))
                 addView(pill("Scan a new QR code", false) { scan() })
                 addView(spacer(8))
-                addView(pill("Forget this TV", false) { code = ""; status = ""; render() })
+                addView(pill("Forget this TV", false) { code = ""; pairStatus = ""; render() })
             } else {
                 addView(text("On the TV open Settings, then Cast from another device, and scan the QR code. " +
                     "Or type the code shown there.", 14f, mute).apply { setPadding(0, 0, 0, dp(12)) })
@@ -379,9 +495,12 @@ class MainActivity : Activity() {
                 addView(spacer(8))
                 addView(pill("Save code", false) {
                     val c = parseCode(codeDraft)
-                    if (c == null) setStatus("That does not look like a pairing code.", true)
-                    else { code = c; codeDraft = ""; setStatus("Paired with your TV.", false) }
+                    if (c == null) setPairStatus("That does not look like a pairing code.", true)
+                    else { code = c; codeDraft = ""; setPairStatus("Paired with your TV.", false) }
                 })
+            }
+            if (pairStatus.isNotEmpty()) {
+                addView(text(pairStatus, 13f, if (pairStatusBad) bad else accent).apply { setPadding(0, dp(10), 0, 0) })
             }
         })
 
