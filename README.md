@@ -27,6 +27,6 @@ Features: share-sheet entry, QR pairing, recently sent list, a queue (the TV pic
 
 ## Credits and license
 
-Megatron is a fork of [Tessel](https://github.com/PatrickSt1991/tessel-tizen-tv) by Patrick (@PatrickSt1991), MIT license. Megatron Send is MIT licensed, made by Megatro-nn. Not affiliated with Samsung or Apple.
+Megatron Send is part of Megatron, the Samsung Tizen TV player. MIT licensed, made by Megatro-nn. Not affiliated with Samsung or Apple.
 
 Support: [ko-fi.com/megatronazx](https://ko-fi.com/megatronazx)

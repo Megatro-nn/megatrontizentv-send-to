@@ -44,7 +44,7 @@ struct ContentView: View {
                     logCard
                     Text("Keep your pairing code private. Anyone who has it can send links to your TV. Do not post it or share screenshots of it. You can make a new code in the TV app's Settings.")
                         .font(.footnote).foregroundColor(mute)
-                    Text("Megatron Send is part of Megatron, a fork of Tessel by Patrick (MIT). No account. Links go through the free ntfy.sh service.")
+                    Text("Megatron Send is part of Megatron (MIT), made by Megatro-nn. No account. Links go through the free ntfy.sh service.")
                         .font(.caption).foregroundColor(mute).multilineTextAlignment(.center)
                 }
                 .padding(16)

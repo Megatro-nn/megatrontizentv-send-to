@@ -534,7 +534,7 @@ class MainActivity : Activity() {
             })
         }.also { (it.layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(14) })
 
-        root.addView(text("Megatron Send is part of Megatron, a fork of Tessel by Patrick (MIT). No account. " +
+        root.addView(text("Megatron Send is part of Megatron (MIT), made by Megatro-nn. No account. " +
             "Links go through the free ntfy.sh service.", 12f, mute).apply {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(18), dp(8), 0)
